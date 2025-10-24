@@ -1,8 +1,8 @@
-export async function fetchWithRetry(
-  url: string,
+async function fetchWithRetry(
+  url,
   retries = 3,
   delay = 5000
-): Promise<any> {
+) {
   for (let i = 0; i < retries; i++) {
     try {
       const res = await fetch(url);
@@ -25,3 +25,5 @@ export async function fetchWithRetry(
     }
   }
 }
+
+module.exports = { fetchWithRetry }

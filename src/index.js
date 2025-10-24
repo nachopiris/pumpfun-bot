@@ -1,7 +1,7 @@
-import { listenNewPairs } from "./new-pairs.js";
-import { db } from "./db.js";
-import { logger } from "./utils/logger.js";
-import { startAnalyzer } from "./analyzer.js";
+const { listenNewPairs } = require("./new-pairs.js")
+const { db } = require("./db.js")
+const { logger } = require("./utils/logger.js")
+const { startAnalyzer } = require("./analyzer.js")
 
 async function main() {
   logger.info("🚀 Starting Pumpfun Bot...");

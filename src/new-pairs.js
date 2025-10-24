@@ -1,12 +1,12 @@
-import WebSocket from "ws";
-import { Queue } from "bullmq";
-import { logger } from "./utils/logger.js";
+const WebSocket = require("ws")
+const { Queue } = require("bullmq")
+const { logger } = require("./utils/logger.js")
 
 const queue = new Queue("token-analysis", {
   connection: { host: "localhost", port: 6379 },
 });
 
-export function listenNewPairs() {
+function listenNewPairs() {
   const ws = new WebSocket("wss://pumpportal.fun/api/data");
 
   ws.on("open", () => {
@@ -30,3 +30,5 @@ export function listenNewPairs() {
     setTimeout(listenNewPairs, 5000);
   });
 }
+
+module.exports = { listenNewPairs }

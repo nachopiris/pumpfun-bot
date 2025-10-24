@@ -1,6 +1,6 @@
-import fs from "fs";
-import path from "path";
-import Database from "better-sqlite3";
+const Database = require("better-sqlite3")
+const path = require("path")
+const fs = require("fs")
 
 const now = Date.now();
 
@@ -16,9 +16,9 @@ if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir);
 
 const dbFile = path.join(dataDir, "pumpfun.db");
 
-export const db = new Database(dbFile);
+const db = new Database(dbFile);
 
-const tokens: any[] = db
+const tokens = db
   .prepare(
     `
   SELECT
@@ -42,7 +42,7 @@ const tokens: any[] = db
   )
   .all(fromDate / 1000, toDate / 1000, "7GeB8ZokjEotrTnpkfWCfULqk8XPFPAYyuYM39vupump");
 
-const parsedTokens: any[] = tokens.map((t) => ({
+const parsedTokens = tokens.map((t) => ({
   ...t,
   market_activity: JSON.parse(t.market_activity),
   buy_quote: JSON.parse(t.buy_quote),
@@ -50,11 +50,11 @@ const parsedTokens: any[] = tokens.map((t) => ({
     t.sell_quotes === "[null]"
       ? new Array(10)
       : JSON.parse(t.sell_quotes).sort(
-          (a: any, b: any) => a.created_at - b.created_at
-        ),
+        (a, b) => a.created_at - b.created_at
+      ),
 }));
 
-const results: any[] = [];
+const results = [];
 
 const tokensDisplay = []
 
@@ -63,7 +63,7 @@ for (const token of parsedTokens) {
     const emptyArr = new Array(10 - token.sell_quotes.length);
     token.sell_quotes = [...token.sell_quotes, ...emptyArr];
   }
-  const result = token.sell_quotes.map((q: any) => {
+  const result = token.sell_quotes.map((q) => {
     const quote_info =
       typeof q?.quote_info === "string" ? JSON.parse(q.quote_info) : null;
     return Number(quote_info?.outAmount || 0) - Number("50000000");
@@ -77,7 +77,7 @@ for (const token of parsedTokens) {
 }
 
 const earnings = results.reduce(
-  (acc: any, curr: any) => {
+  (acc, curr) => {
     let it = 0;
     for (const key in acc) {
       acc[key] += curr[it];
@@ -102,8 +102,7 @@ const earnings = results.reduce(
 console.log(
   `\nfrom ${new Date(
     fromDate === 0 ? parsedTokens[0].created_at * 1000 : fromDate
-  ).toString()} to ${new Date(toDate).toString()} ${
-    parsedTokens.length
+  ).toString()} to ${new Date(toDate).toString()} ${parsedTokens.length
   } tokens met buy requeriments\n`
 );
 

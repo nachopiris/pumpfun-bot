@@ -1,23 +1,23 @@
-import { Worker, Queue } from "bullmq";
-import { logger } from "./utils/logger.js";
-import { fetchWithRetry } from "./utils/fetch.js";
-import { insertToken, insertSellQuote } from "./utils/queries.js";
-import { getAccount, getAssociatedTokenAddress } from "@solana/spl-token";
-import { buy } from "./swap.js";
-import { PublicKey } from "@solana/web3.js";
-import { keypair, rpcConnection } from "./utils/onchain.js";
+const { Worker, Queue } = require("bullmq")
+const { logger } = require("./utils/logger.js")
+const { fetchWithRetry } = require("./utils/fetch.js")
+const { insertToken } = require("./utils/queries.js")
+const { getAccount, getAssociatedTokenAddress } = require("@solana/spl-token")
+const { PublicKey } = require("@solana/web3.js")
+const { buy, sell } = require("./swap.js")
+const { keypair, rpcConnection } = require("./utils/onchain.js")
 
 const connection = { host: "localhost", port: 6379 };
 
 const sellsQueue = new Queue("sell-token", { connection });
 
-export function startAnalyzer() {
+function startAnalyzer() {
   new Worker(
     "token-analysis",
     async (job) => {
       const mint = job.name;
 
-      let totalMarketOps: any[] = [];
+      let totalMarketOps = [];
       let cursor = 0;
       let hasMore = true;
 
@@ -92,7 +92,7 @@ export function startAnalyzer() {
         delete marketActivity.unique_sellers;
 
         if (
-          marketActivity.vol > 12000 &&
+          marketActivity.vol > 11000 &&
           marketActivity.buy_vol > 1.8 * marketActivity.sell_vol
         ) {
           logger.info(
@@ -101,15 +101,7 @@ export function startAnalyzer() {
             ).toString()}`
           );
 
-          const quoteInfo = await fetchWithRetry(
-            `https://lite-api.jup.ag/swap/v1/quote?slippageBps=5000&swapMode=ExactIn&inputMint=So11111111111111111111111111111111111111112&outputMint=${mint}&amount=20000000`
-          );
-
-          if (!quoteInfo || Object.keys(quoteInfo).length === 0) {
-            throw new Error("Empty quote info");
-          }
-
-          const txId = await buy(mint, "20000000");
+          const txId = await buy(mint, 0.05);
 
           logger.info(`✅ Token ${mint} purchased: ${txId}`);
 
@@ -118,7 +110,6 @@ export function startAnalyzer() {
           insertToken.run(
             mint,
             JSON.stringify(marketActivity),
-            JSON.stringify(quoteInfo)
           );
         }
       } catch (err) {
@@ -132,7 +123,7 @@ export function startAnalyzer() {
   );
 
   new Worker(
-    "price-tracker",
+    "sell-token",
     async (job) => {
       const mint = job.name;
 
@@ -147,17 +138,10 @@ export function startAnalyzer() {
       );
 
       try {
-        const quoteInfo = await fetchWithRetry(
-          `https://lite-api.jup.ag/swap/v1/quote?slippageBps=5000&swapMode=ExactIn&outputMint=So11111111111111111111111111111111111111112&inputMint=${mint}&amount=${tokenAccount.amount}`
-        );
-
-        if (!quoteInfo || Object.keys(quoteInfo).length === 0) {
-          throw new Error("Empty quote info");
-        }
-
-        insertSellQuote.run(mint, JSON.stringify(quoteInfo));
+        const txId = await sell(mint, tokenAccount.amount)
+        logger.info(`✅ Token ${mint} sold: ${txId}`);
       } catch (err) {
-        logger.error(`❌ Error tracking ${mint} sell price:`, err);
+        logger.error(`❌ Error selling ${mint}:`, err);
       }
     },
     {
@@ -166,3 +150,5 @@ export function startAnalyzer() {
     }
   );
 }
+
+module.exports = { startAnalyzer }
