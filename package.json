@@ -5,6 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "backtest": "node src/scripts/backtest.js",
+    "recover-sol": "node src/scripts/recover-sol.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

@@ -2,81 +2,75 @@ const {
   PublicKey,
   sendAndConfirmTransaction,
   Transaction,
-  ComputeBudgetProgram,
+  VersionedTransaction,
 } = require("@solana/web3.js")
 const { keypair, rpcConnection, getPriorityFees } = require("./utils/onchain.js")
 const pump = require("@pump-fun/pump-sdk");
 const BN = require("bn.js");
+const { fetchWithRetry } = require("./utils/fetch.js");
 
 // Initialize SDK
 const onlineSdk = new pump.OnlinePumpSdk(rpcConnection);
 const sdk = new pump.PumpSdk();
 
 async function buy(mint, amountSol) {
-  const priorityFees = await getPriorityFees()
   const global = await onlineSdk.fetchGlobal();
   const { bondingCurveAccountInfo, bondingCurve, associatedUserAccountInfo } =
     await onlineSdk.fetchBuyState(new PublicKey(mint), keypair.publicKey);
 
   const amount = new BN(amountSol * 10 ** 9)
 
-  const instructions = await sdk.buyInstructions({
-    global,
-    bondingCurveAccountInfo,
-    bondingCurve,
-    associatedUserAccountInfo,
-    mint: new PublicKey(mint),
-    user: keypair.publicKey,
-    solAmount: amount,
-    amount: pump.getBuyTokenAmountFromSolAmount({
+  const quoteResponse = await fetchWithRetry(`https://lite-api.jup.ag/swap/v1/quote?slippageBps=5000&outputMint=${mint}&inputMint=So11111111111111111111111111111111111111112&amount=${amount.toString()}`)
+
+  let txId = ""
+
+  try {
+    const instructions = await sdk.buyInstructions({
       global,
+      bondingCurveAccountInfo,
       bondingCurve,
-      amount,
-      feeConfig: null,
-      mintSupply: null,
-    }),
-    slippage: 20,
-  });
+      associatedUserAccountInfo,
+      mint: new PublicKey(mint),
+      user: keypair.publicKey,
+      solAmount: amount,
+      amount: new BN(quoteResponse.outAmount),
+      slippage: 20,
+    });
 
-  const priorityInstruction = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: priorityFees.recommended });
+    const tx = new Transaction().add(...instructions);
 
-  const tx = new Transaction().add(priorityInstruction).add(...instructions);
+    txId = await sendAndConfirmTransaction(rpcConnection, tx, [keypair]);
+  } catch {
+    const swapResponse = await fetch("https://lite-api.jup.ag/swap/v1/swap", { headers: { 'Content-Type': 'application/json' }, method: "POST", body: JSON.stringify({ userPublicKey: keypair.publicKey.toBase58(), quoteResponse }) })
+    const { swapTransaction } = await swapResponse.json();
 
-  const txId = await sendAndConfirmTransaction(rpcConnection, tx, [keypair]);
+    const swapTx = VersionedTransaction.deserialize(
+      Buffer.from(swapTransaction, "base64")
+    );
 
-  return txId;
+    swapTx.sign([keypair]);
+
+    txId = await rpcConnection.sendRawTransaction(swapTx.serialize());
+  }
+
+  return { txId, quoteResponse };
 }
 
 async function sell(mint, amountToken) {
-  const global = await onlineSdk.fetchGlobal();
-  const { bondingCurveAccountInfo, bondingCurve, associatedUserAccountInfo } =
-    await onlineSdk.fetchSellState(new PublicKey(mint), keypair.publicKey);
+  const quoteResponse = await fetchWithRetry(`https://lite-api.jup.ag/swap/v1/quote?slippageBps=5000&inputMint=${mint}&outputMint=So11111111111111111111111111111111111111112&amount=${amountToken}`)
 
-  const amount = new BN(amountToken)
+  const swapResponse = await fetch("https://lite-api.jup.ag/swap/v1/swap", { headers: { 'Content-Type': 'application/json' }, method: "POST", body: JSON.stringify({ userPublicKey: keypair.publicKey.toBase58(), quoteResponse }) })
+  const { swapTransaction } = await swapResponse.json();
 
-  const instructions = await sdk.sellInstructions({
-    global,
-    bondingCurveAccountInfo,
-    bondingCurve,
-    associatedUserAccountInfo,
-    mint: new PublicKey(mint),
-    user: keypair.publicKey,
-    amount,
-    solAmount: pump.getSellSolAmountFromTokenAmount({
-      global,
-      bondingCurve,
-      amount,
-      feeConfig: null,
-      mintSupply: null,
-    }),
-    slippage: 10000,
-  });
+  const swapTx = VersionedTransaction.deserialize(
+    Buffer.from(swapTransaction, "base64")
+  );
 
-  const tx = new Transaction().add(...instructions);
+  swapTx.sign([keypair]);
 
-  const txId = await sendAndConfirmTransaction(rpcConnection, tx, [keypair]);
+  const txId = await rpcConnection.sendRawTransaction(swapTx.serialize());
 
-  return txId;
+  return { txId, quoteResponse };
 }
 
 module.exports = { buy, sell }

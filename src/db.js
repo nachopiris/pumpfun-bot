@@ -13,6 +13,8 @@ db.exec(`
     CREATE TABLE IF NOT EXISTS tokens (
       mint TEXT PRIMARY KEY,
       market_activity TEXT,
+      buy_quote TEXT,
+      sell_quote TEXT,
       created_at INTEGER DEFAULT (strftime('%s','now'))
     )
   `);

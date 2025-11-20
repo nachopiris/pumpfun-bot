@@ -2,7 +2,7 @@ const fs = require("fs")
 const { Connection, Keypair } = require("@solana/web3.js")
 
 const rpcConnection = new Connection(
-  "https://thrumming-neat-valley.solana-mainnet.quiknode.pro/27e733a057e0b8974de460a9417cd75f850c72bd/"
+  "https://thrumming-neat-valley.solana-mainnet.quiknode.pro/27e733a057e0b8974de460a9417cd75f850c72bd/", "confirmed"
 );
 
 const secret = JSON.parse(

@@ -1,7 +1,7 @@
 const { Worker, Queue } = require("bullmq")
 const { logger } = require("./utils/logger.js")
 const { fetchWithRetry } = require("./utils/fetch.js")
-const { insertToken } = require("./utils/queries.js")
+const { insertToken, updateToken } = require("./utils/queries.js")
 const { getAccount, getAssociatedTokenAddress } = require("@solana/spl-token")
 const { PublicKey } = require("@solana/web3.js")
 const { buy, sell } = require("./swap.js")
@@ -92,8 +92,8 @@ function startAnalyzer() {
         delete marketActivity.unique_sellers;
 
         if (
-          marketActivity.vol > 11000 &&
-          marketActivity.buy_vol > 1.8 * marketActivity.sell_vol
+          marketActivity.vol > 12000 &&
+          marketActivity.buy_vol > 2 * marketActivity.sell_vol
         ) {
           logger.info(
             `✅ Token ${mint} met buy requeriments, detected at ${new Date(
@@ -101,7 +101,7 @@ function startAnalyzer() {
             ).toString()}`
           );
 
-          const txId = await buy(mint, 0.05);
+          const { txId, quoteResponse } = await buy(mint, 0.02);
 
           logger.info(`✅ Token ${mint} purchased: ${txId}`);
 
@@ -110,6 +110,7 @@ function startAnalyzer() {
           insertToken.run(
             mint,
             JSON.stringify(marketActivity),
+            JSON.stringify(quoteResponse)
           );
         }
       } catch (err) {
@@ -127,19 +128,24 @@ function startAnalyzer() {
     async (job) => {
       const mint = job.name;
 
-      const associatedTokenAddress = await getAssociatedTokenAddress(
-        new PublicKey(mint),
-        keypair.publicKey
-      );
-
-      const tokenAccount = await getAccount(
-        rpcConnection,
-        associatedTokenAddress
-      );
-
       try {
-        const txId = await sell(mint, tokenAccount.amount)
+        const associatedTokenAddress = await getAssociatedTokenAddress(
+          new PublicKey(mint),
+          keypair.publicKey
+        );
+
+        const tokenAccount = await getAccount(
+          rpcConnection,
+          associatedTokenAddress
+        );
+
+        const { txId, quoteResponse } = await sell(mint, tokenAccount.amount.toString())
         logger.info(`✅ Token ${mint} sold: ${txId}`);
+
+        updateToken.run(
+          JSON.stringify(quoteResponse),
+          mint
+        );
       } catch (err) {
         logger.error(`❌ Error selling ${mint}:`, err);
       }
